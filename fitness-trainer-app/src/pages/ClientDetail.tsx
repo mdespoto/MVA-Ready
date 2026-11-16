@@ -1,49 +1,68 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { db } from "../db";
-import type { Client } from "../types";
-import { getClientBalance, type ClientBalance } from "../utils/balance";
+import { db, getSettings } from "../db";
+import type { AppSettings, Client, Cycle, Payment, SessionRecord } from "../types";
+import { getActiveCycle, getCyclePaymentStatus, getCycleUsage } from "../utils/cycle";
+import { GOAL_LABELS } from "../types";
 import ScheduleTab from "../components/ScheduleTab";
-import AttendanceTab from "../components/AttendanceTab";
-import PaymentsTab from "../components/PaymentsTab";
-import ResultsTab from "../components/ResultsTab";
+import TrainingsTab from "../components/TrainingsTab";
+import PackagesTab from "../components/PackagesTab";
+import ProgressTab from "../components/ProgressTab";
+import ProfileEditForm from "../components/ProfileEditForm";
 
-const TABS = ["raspored", "dolasci", "uplate", "rezultati"] as const;
+const TABS = ["profil", "raspored", "treninzi", "paketi", "napredak"] as const;
 type Tab = (typeof TABS)[number];
 
 const TAB_LABELS: Record<Tab, string> = {
+  profil: "Profil",
   raspored: "Raspored",
-  dolasci: "Evidencija dolazaka",
-  uplate: "Uplate",
-  rezultati: "Rezultati",
+  treninzi: "Treninzi",
+  paketi: "Paketi i uplate",
+  napredak: "Mjere i fotografije",
 };
 
 export default function ClientDetail() {
   const { id } = useParams();
   const clientId = Number(id);
   const [client, setClient] = useState<Client | null>(null);
-  const [balance, setBalance] = useState<ClientBalance | null>(null);
-  const [tab, setTab] = useState<Tab>("raspored");
+  const [cycles, setCycles] = useState<Cycle[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [sessions, setSessions] = useState<SessionRecord[]>([]);
+  const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [tab, setTab] = useState<Tab>("profil");
   const [editing, setEditing] = useState(false);
 
   async function load() {
-    const c = await db.clients.get(clientId);
+    const [c, cy, pm, ss, st] = await Promise.all([
+      db.clients.get(clientId),
+      db.cycles.where("clientId").equals(clientId).toArray(),
+      db.payments.where("clientId").equals(clientId).toArray(),
+      db.sessions.where("clientId").equals(clientId).toArray(),
+      getSettings(),
+    ]);
     setClient(c ?? null);
-    setBalance(await getClientBalance(clientId));
+    setCycles(cy);
+    setPayments(pm);
+    setSessions(ss);
+    setSettings(st);
   }
 
   useEffect(() => {
     load();
   }, [clientId]);
 
-  if (!client) {
+  if (!client || !settings) {
     return (
       <div>
         <Link to="/klijenti">← Natrag na klijente</Link>
-        <div className="card empty-state">Klijent nije pronađen.</div>
+        {!client && <div className="card empty-state">Klijent nije pronađen.</div>}
       </div>
     );
   }
+
+  const activeCycle = getActiveCycle(client.id as number, cycles);
+  const usage = activeCycle ? getCycleUsage(activeCycle, sessions) : null;
+  const payStatus = activeCycle ? getCyclePaymentStatus(activeCycle, payments) : null;
 
   return (
     <div>
@@ -51,22 +70,35 @@ export default function ClientDetail() {
 
       <div className="flex-between" style={{ marginTop: "0.5rem", marginBottom: "1rem" }}>
         <h1 style={{ marginBottom: 0 }}>{client.name}</h1>
-        <span className={"badge " + (balance && balance.remaining <= 2 ? "badge-amber" : "badge-green")}>
-          Preostalo: {balance?.remaining ?? 0} dolazaka
-        </span>
+        <div className="flex gap-2">
+          {usage && (
+            <span className={"badge " + (usage.remaining <= settings.packageEndingThreshold ? "badge-amber" : "badge-green")}>
+              Preostalo: {usage.remaining}/{activeCycle!.sessionsTotal}
+            </span>
+          )}
+          {payStatus && payStatus.owed > 0 && <span className="badge badge-red">Dug: {payStatus.owed.toFixed(2)} €</span>}
+        </div>
       </div>
 
       <div className="card">
         {editing ? (
-          <ClientEditForm client={client} onDone={() => { setEditing(false); load(); }} />
+          <ProfileEditForm client={client} onDone={() => { setEditing(false); load(); }} />
         ) : (
           <div className="flex-between">
-            <div className="text-muted" style={{ fontSize: "0.9rem" }}>
-              {client.phone && <span>📞 {client.phone} &nbsp;</span>}
-              {client.email && <span>✉️ {client.email}</span>}
-              {!client.phone && !client.email && <span>Nema kontakt podataka.</span>}
+            <div style={{ fontSize: "0.9rem" }}>
+              <div className="text-muted">
+                {client.phone && <span>📞 {client.phone} &nbsp;</span>}
+                {client.email && <span>✉️ {client.email}</span>}
+                {!client.phone && !client.email && <span>Nema kontakt podataka.</span>}
+              </div>
+              <div style={{ marginTop: "0.3rem" }}>
+                {client.goalType && <span className="badge badge-gray">{GOAL_LABELS[client.goalType]}</span>}{" "}
+                {client.startWeightKg != null && <span>Početna težina: {client.startWeightKg} kg &nbsp;</span>}
+                {client.targetWeightKg != null && <span>Cilj: {client.targetWeightKg} kg</span>}
+              </div>
+              {client.goalNote && <div className="text-muted" style={{ marginTop: "0.2rem" }}>{client.goalNote}</div>}
             </div>
-            <button className="btn btn-sm" onClick={() => setEditing(true)}>Uredi podatke</button>
+            <button className="btn btn-sm" onClick={() => setEditing(true)}>Uredi profil</button>
           </div>
         )}
       </div>
@@ -84,52 +116,70 @@ export default function ClientDetail() {
         ))}
       </div>
 
+      {tab === "profil" && (
+        <ProfileOverview client={client} activeCycle={activeCycle} usage={usage} payStatus={payStatus} sessions={sessions} settings={settings} />
+      )}
       {tab === "raspored" && <ScheduleTab clientId={clientId} />}
-      {tab === "dolasci" && <AttendanceTab clientId={clientId} />}
-      {tab === "uplate" && <PaymentsTab clientId={clientId} onChange={load} />}
-      {tab === "rezultati" && <ResultsTab clientId={clientId} />}
+      {tab === "treninzi" && <TrainingsTab clientId={clientId} sessions={sessions} onChange={load} />}
+      {tab === "paketi" && <PackagesTab clientId={clientId} cycles={cycles} payments={payments} sessions={sessions} onChange={load} />}
+      {tab === "napredak" && <ProgressTab clientId={clientId} />}
     </div>
   );
 }
 
-function ClientEditForm({ client, onDone }: { client: Client; onDone: () => void }) {
-  const [name, setName] = useState(client.name);
-  const [phone, setPhone] = useState(client.phone ?? "");
-  const [email, setEmail] = useState(client.email ?? "");
-  const [active, setActive] = useState(client.active);
-
-  async function save() {
-    await db.clients.update(client.id!, { name, phone, email, active });
-    onDone();
-  }
+function ProfileOverview({
+  activeCycle,
+  usage,
+  payStatus,
+  sessions,
+  settings,
+}: {
+  client: Client;
+  activeCycle: Cycle | undefined;
+  usage: { consumed: number; remaining: number } | null;
+  payStatus: { paid: number; owed: number } | null;
+  sessions: SessionRecord[];
+  settings: AppSettings;
+}) {
+  const upcoming = sessions
+    .filter((s) => s.date >= new Date().toISOString().slice(0, 10))
+    .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
 
   return (
-    <div>
-      <div className="form-grid">
-        <div className="form-row">
-          <label>Ime i prezime</label>
-          <input type="text" value={name} onChange={(e) => setName(e.target.value)} />
+    <div className="card">
+      <h3>Trenutno stanje</h3>
+      {!activeCycle ? (
+        <div className="empty-state">
+          Klijent još nema otvoren paket. Otvorite ga na kartici <strong>Paketi i uplate</strong>.
         </div>
-        <div className="form-row">
-          <label>Telefon</label>
-          <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+      ) : (
+        <div className="form-grid">
+          <Stat label="Aktivni paket" value={`${activeCycle.sessionsTotal} treninga`} />
+          <Stat label="Odrađeno/potrošeno" value={`${usage?.consumed ?? 0}`} />
+          <Stat label="Preostalo" value={`${usage?.remaining ?? 0}`} warn={(usage?.remaining ?? 0) <= settings.packageEndingThreshold} />
+          <Stat label="Uplaćeno" value={`${(payStatus?.paid ?? 0).toFixed(2)} €`} />
+          <Stat label="Dug" value={`${Math.max(0, payStatus?.owed ?? 0).toFixed(2)} €`} warn={(payStatus?.owed ?? 0) > 0} />
         </div>
-        <div className="form-row">
-          <label>E-mail</label>
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-        </div>
-        <div className="form-row">
-          <label>Status</label>
-          <select value={active ? "1" : "0"} onChange={(e) => setActive(e.target.value === "1")}>
-            <option value="1">Aktivan</option>
-            <option value="0">Neaktivan</option>
-          </select>
-        </div>
-      </div>
-      <div className="flex gap-2">
-        <button className="btn btn-primary" onClick={save}>Spremi</button>
-        <button className="btn" onClick={onDone}>Odustani</button>
-      </div>
+      )}
+      {upcoming && (
+        <p style={{ marginTop: "1rem" }}>
+          Sljedeći termin: <strong>{formatDate(upcoming.date)} u {upcoming.time}</strong>
+        </p>
+      )}
     </div>
   );
+}
+
+function Stat({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
+  return (
+    <div>
+      <div className="text-muted" style={{ fontSize: "0.75rem", textTransform: "uppercase" }}>{label}</div>
+      <div style={{ fontSize: "1.3rem", fontWeight: 700, color: warn ? "#b45309" : undefined }}>{value}</div>
+    </div>
+  );
+}
+
+function formatDate(iso: string) {
+  const [y, m, d] = iso.split("-");
+  return `${d}.${m}.${y}.`;
 }

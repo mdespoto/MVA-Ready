@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { db } from "../db";
-import type { Measurement, NutritionNote } from "../types";
+import type { Measurement, Photo } from "../types";
 import { isoDate } from "../utils/week";
 
-export default function ResultsTab({ clientId }: { clientId: number }) {
+export default function ProgressTab({ clientId }: { clientId: number }) {
   return (
     <div>
       <MeasurementsCard clientId={clientId} />
-      <NutritionCard clientId={clientId} />
+      <PhotosCard clientId={clientId} />
     </div>
   );
 }
@@ -65,9 +65,12 @@ function MeasurementsCard({ clientId }: { clientId: number }) {
           {showForm ? "Zatvori" : "+ Novo mjerenje"}
         </button>
       </div>
+      <p className="text-muted" style={{ marginTop: 0, fontSize: "0.85rem" }}>
+        Novi unos ne briše stari — svako mjerenje ostaje u povijesti kako bi se vidjela promjena kroz vrijeme.
+      </p>
 
       {showForm && (
-        <div className="card" style={{ background: "var(--surface-2)" }}>
+        <div className="card card-sunken">
           <div className="form-row">
             <label>Datum</label>
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ maxWidth: 200 }} />
@@ -135,87 +138,117 @@ function MeasurementsCard({ clientId }: { clientId: number }) {
   );
 }
 
-function NutritionCard({ clientId }: { clientId: number }) {
-  const [notes, setNotes] = useState<NutritionNote[]>([]);
-  const [showForm, setShowForm] = useState(false);
+function PhotosCard({ clientId }: { clientId: number }) {
+  const [photos, setPhotos] = useState<Photo[]>([]);
+  const [urls, setUrls] = useState<Record<number, string>>({});
   const [date, setDate] = useState(isoDate(new Date()));
-  const [title, setTitle] = useState("");
-  const [content, setContent] = useState("");
+  const [note, setNote] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [compareIds, setCompareIds] = useState<number[]>([]);
 
   async function load() {
-    const n = await db.nutritionNotes.where("clientId").equals(clientId).toArray();
-    n.sort((a, b) => b.date.localeCompare(a.date));
-    setNotes(n);
+    const p = await db.photos.where("clientId").equals(clientId).toArray();
+    p.sort((a, b) => b.date.localeCompare(a.date));
+    setPhotos(p);
   }
 
   useEffect(() => {
     load();
   }, [clientId]);
 
-  async function addNote() {
-    if (!title.trim()) return;
-    await db.nutritionNotes.add({ clientId, date, title: title.trim(), content });
-    setTitle("");
-    setContent("");
-    setShowForm(false);
+  useEffect(() => {
+    const next: Record<number, string> = {};
+    for (const p of photos) {
+      if (p.id != null) next[p.id] = URL.createObjectURL(p.blob);
+    }
+    setUrls(next);
+    return () => {
+      Object.values(next).forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, [photos]);
+
+  async function upload() {
+    if (!file) return;
+    await db.photos.add({ clientId, date, note: note || undefined, blob: file });
+    setFile(null);
+    setNote("");
     load();
   }
 
-  async function remove(n: NutritionNote) {
-    await db.nutritionNotes.delete(n.id!);
+  async function remove(id: number) {
+    await db.photos.delete(id);
+    setCompareIds((ids) => ids.filter((x) => x !== id));
     load();
   }
+
+  function toggleCompare(id: number) {
+    setCompareIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
+  }
+
+  const compared = photos.filter((p) => compareIds.includes(p.id as number)).sort((a, b) => a.date.localeCompare(b.date));
 
   return (
     <div className="card">
-      <div className="flex-between">
-        <h3>Prehrana</h3>
-        <button className="btn btn-primary btn-sm" onClick={() => setShowForm((s) => !s)}>
-          {showForm ? "Zatvori" : "+ Nova napomena"}
+      <h3>Fotografije napretka</h3>
+      <div className="card card-sunken">
+        <div className="form-grid">
+          <div className="form-row">
+            <label>Datum</label>
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          </div>
+          <div className="form-row">
+            <label>Fotografija</label>
+            <input type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          </div>
+          <div className="form-row">
+            <label>Napomena</label>
+            <input type="text" value={note} onChange={(e) => setNote(e.target.value)} />
+          </div>
+        </div>
+        <button className="btn btn-primary" disabled={!file} onClick={upload}>
+          + Dodaj fotografiju
         </button>
       </div>
 
-      {showForm && (
-        <div className="card" style={{ background: "var(--surface-2)" }}>
-          <div className="form-grid">
-            <div className="form-row">
-              <label>Datum</label>
-              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-            </div>
-            <div className="form-row">
-              <label>Naslov</label>
-              <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="npr. plan prehrane - kolovoz" />
-            </div>
-          </div>
-          <div className="form-row">
-            <label>Sadržaj</label>
-            <textarea rows={4} value={content} onChange={(e) => setContent(e.target.value)} />
-          </div>
-          <button className="btn btn-primary" onClick={addNote} disabled={!title.trim()}>
-            Spremi napomenu
-          </button>
-        </div>
-      )}
-
-      {notes.length === 0 ? (
-        <div className="empty-state">Još nema napomena o prehrani.</div>
+      {photos.length === 0 ? (
+        <div className="empty-state">Još nema fotografija.</div>
       ) : (
-        <div>
-          {notes.map((n) => (
-            <div key={n.id} className="session-item" style={{ marginBottom: "0.75rem" }}>
-              <div className="flex-between">
-                <strong>{n.title}</strong>
-                <span className="text-muted" style={{ fontSize: "0.8rem" }}>
-                  {formatDate(n.date)}
-                </span>
+        <>
+          <p className="text-muted" style={{ fontSize: "0.85rem" }}>
+            Označite fotografije za usporedni prikaz jedne pored druge.
+          </p>
+          <div className="photo-grid" style={{ marginBottom: "1.25rem" }}>
+            {photos.map((p) => (
+              <div className="photo-card" key={p.id}>
+                <img src={urls[p.id as number]} alt={`Fotografija ${p.date}`} />
+                <div className="photo-meta flex-between">
+                  <label className="checkbox-row" style={{ marginBottom: 0, fontSize: "0.78rem" }}>
+                    <input type="checkbox" checked={compareIds.includes(p.id as number)} onChange={() => toggleCompare(p.id as number)} />
+                    {formatDate(p.date)}
+                  </label>
+                  <button className="btn btn-sm btn-red" onClick={() => remove(p.id as number)}>✕</button>
+                </div>
               </div>
-              {n.content && <div style={{ whiteSpace: "pre-wrap", marginTop: "0.3rem" }}>{n.content}</div>}
-              <button className="btn btn-sm btn-red" style={{ marginTop: "0.4rem" }} onClick={() => remove(n)}>
-                Obriši
-              </button>
+            ))}
+          </div>
+
+          {compared.length > 0 && (
+            <div>
+              <h3 style={{ fontSize: "1rem" }}>Usporedba</h3>
+              <div className="photo-compare">
+                {compared.map((p) => (
+                  <figure key={p.id}>
+                    <img src={urls[p.id as number]} alt={`Usporedba ${p.date}`} />
+                    <figcaption>
+                      {formatDate(p.date)}
+                      {p.note ? ` · ${p.note}` : ""}
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
             </div>
-          ))}
-        </div>
+          )}
+        </>
       )}
     </div>
   );

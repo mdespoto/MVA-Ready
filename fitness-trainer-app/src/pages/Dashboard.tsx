@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { db } from "../db";
-import type { Client, ScheduleSlot, SessionRecord, SessionStatus } from "../types";
+import { db, getSettings } from "../db";
+import type { AppSettings, Client, Cycle, Payment, ScheduleSlot, SessionRecord, SessionStatus } from "../types";
 import { STATUS_LABELS, WEEKDAY_LABELS } from "../types";
 import { addDays, format } from "date-fns";
 import { getWeekDates, getWeekStart, isoDate, isPast, isToday } from "../utils/week";
-import { getAllBalances, LOW_BALANCE_THRESHOLD, type ClientBalance } from "../utils/balance";
+import { computeCountsAgainstPackage, getActiveCycle, getCyclePaymentStatus, getCycleUsage } from "../utils/cycle";
 
 interface PlannedItem {
   clientId: number;
@@ -20,6 +20,7 @@ const STATUS_BUTTONS: { status: SessionStatus; label: string; cls: string }[] = 
   { status: "cancelled_ontime", label: "Otkazano na vrijeme", cls: "btn-gray" },
   { status: "cancelled_late", label: "Otkazano kasno", cls: "btn-amber" },
   { status: "no_show", label: "Nije se pojavio/la", cls: "btn-red" },
+  { status: "cancelled_by_trainer", label: "Otkazao trener", cls: "btn-gray" },
 ];
 
 export default function Dashboard() {
@@ -27,7 +28,9 @@ export default function Dashboard() {
   const [clients, setClients] = useState<Client[]>([]);
   const [slots, setSlots] = useState<ScheduleSlot[]>([]);
   const [sessions, setSessions] = useState<SessionRecord[]>([]);
-  const [balances, setBalances] = useState<Record<number, ClientBalance>>({});
+  const [cycles, setCycles] = useState<Cycle[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [settings, setSettings] = useState<AppSettings | null>(null);
   const [addFormDay, setAddFormDay] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
 
@@ -38,21 +41,30 @@ export default function Dashboard() {
 
   useEffect(() => {
     (async () => {
-      const [cl, sl] = await Promise.all([db.clients.toArray(), db.scheduleSlots.toArray()]);
+      const [cl, sl, cy, pm, st] = await Promise.all([
+        db.clients.toArray(),
+        db.scheduleSlots.toArray(),
+        db.cycles.toArray(),
+        db.payments.toArray(),
+        getSettings(),
+      ]);
       setClients(cl);
       setSlots(sl);
-      setBalances(await getAllBalances());
+      setCycles(cy);
+      setPayments(pm);
+      setSettings(st);
     })();
   }, [refreshTick]);
 
   useEffect(() => {
-    (async () => {
-      const all = await db.sessions.where("date").between(weekStartIso, weekEndIso, true, true).toArray();
-      setSessions(all);
-    })();
-  }, [weekStartIso, weekEndIso, refreshTick]);
+    db.sessions.toArray().then(setSessions);
+  }, [refreshTick]);
 
   const clientById = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
+  const weekSessions = useMemo(
+    () => sessions.filter((s) => s.date >= weekStartIso && s.date <= weekEndIso),
+    [sessions, weekStartIso, weekEndIso]
+  );
 
   function refresh() {
     setRefreshTick((t) => t + 1);
@@ -62,20 +74,22 @@ export default function Dashboard() {
     const daySlots = slots.filter((s) => s.active && s.weekday === weekday);
     return daySlots
       .map((slot) => {
-        const record = sessions.find((s) => s.clientId === slot.clientId && s.date === iso && s.slotId === slot.id);
+        const record = weekSessions.find((s) => s.clientId === slot.clientId && s.date === iso && s.slotId === slot.id);
         return { clientId: slot.clientId, time: slot.time, slotId: slot.id as number, iso, record };
       })
       .sort((a, b) => a.time.localeCompare(b.time));
   }
 
   function extraForDay(iso: string): SessionRecord[] {
-    return sessions.filter((s) => s.date === iso && !s.slotId);
+    return weekSessions.filter((s) => s.date === iso && !s.slotId);
   }
 
   async function markStatus(item: PlannedItem, status: SessionStatus) {
-    const countsAgainstPackage = status !== "cancelled_ontime";
+    if (!settings) return;
+    const countsAgainstPackage = computeCountsAgainstPackage(status, settings);
+    const activeCycle = getActiveCycle(item.clientId, cycles);
     if (item.record?.id) {
-      await db.sessions.update(item.record.id, { status, countsAgainstPackage });
+      await db.sessions.update(item.record.id, { status, countsAgainstPackage, cycleId: activeCycle?.id });
     } else {
       await db.sessions.add({
         clientId: item.clientId,
@@ -84,13 +98,15 @@ export default function Dashboard() {
         status,
         countsAgainstPackage,
         slotId: item.slotId,
+        cycleId: activeCycle?.id,
       });
     }
     refresh();
   }
 
   async function markExtraStatus(record: SessionRecord, status: SessionStatus) {
-    const countsAgainstPackage = status !== "cancelled_ontime";
+    if (!settings) return;
+    const countsAgainstPackage = computeCountsAgainstPackage(status, settings);
     await db.sessions.update(record.id!, { status, countsAgainstPackage });
     refresh();
   }
@@ -101,26 +117,55 @@ export default function Dashboard() {
   }
 
   async function addExtraSession(iso: string, clientId: number, time: string) {
+    const activeCycle = getActiveCycle(clientId, cycles);
     await db.sessions.add({
       clientId,
       date: iso,
       time,
       status: "attended",
       countsAgainstPackage: true,
+      cycleId: activeCycle?.id,
     });
     setAddFormDay(null);
     refresh();
   }
 
-  const lowBalanceClients = clients
-    .filter((c) => c.active)
-    .map((c) => ({ client: c, balance: balances[c.id as number] }))
-    .filter((x) => x.balance && x.balance.remaining <= LOW_BALANCE_THRESHOLD);
+  const attentionNeeded = useMemo(() => {
+    if (!settings) return { unmarked: 0, packageEnding: [] as { client: Client; remaining: number }[], debts: [] as { client: Client; owed: number }[] };
+
+    // count past-due unmarked sessions within the last 14 days across all weekly slots
+    let unmarked = 0;
+    for (let i = 0; i < 14; i++) {
+      const d = addDays(new Date(), -i);
+      const iso = isoDate(d);
+      const weekday = ((d.getDay() + 6) % 7) as 0 | 1 | 2 | 3 | 4 | 5 | 6;
+      const daySlots = slots.filter((s) => s.active && s.weekday === weekday);
+      for (const slot of daySlots) {
+        const has = sessions.some((s) => s.clientId === slot.clientId && s.date === iso && s.slotId === slot.id);
+        if (!has && isPast(iso, slot.time)) unmarked++;
+      }
+    }
+
+    const packageEnding: { client: Client; remaining: number }[] = [];
+    const debts: { client: Client; owed: number }[] = [];
+    for (const client of clients.filter((c) => c.active)) {
+      const cycle = getActiveCycle(client.id as number, cycles);
+      if (!cycle) continue;
+      const usage = getCycleUsage(cycle, sessions);
+      if (usage.remaining <= settings.packageEndingThreshold) {
+        packageEnding.push({ client, remaining: usage.remaining });
+      }
+      const { owed } = getCyclePaymentStatus(cycle, payments);
+      if (owed > 0) debts.push({ client, owed });
+    }
+
+    return { unmarked, packageEnding, debts };
+  }, [settings, slots, sessions, clients, cycles, payments]);
 
   return (
     <div>
       <div className="flex-between" style={{ marginBottom: "1.25rem" }}>
-        <h1>Tjedni pregled</h1>
+        <h1>Danas i ovaj tjedan</h1>
         <div className="flex gap-2">
           <button className="btn btn-sm" onClick={() => setAnchor(addDays(weekStart, -7))}>← Prošli tjedan</button>
           <button className="btn btn-sm" onClick={() => setAnchor(new Date())}>Danas</button>
@@ -128,22 +173,48 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {lowBalanceClients.length > 0 && (
+      {(attentionNeeded.unmarked > 0 || attentionNeeded.packageEnding.length > 0 || attentionNeeded.debts.length > 0) && (
         <div className="card" style={{ borderColor: "#fde68a", background: "#fffbeb" }}>
-          <h3>⚠️ Potrebna uplata</h3>
-          <div className="flex" style={{ flexWrap: "wrap", gap: "0.5rem" }}>
-            {lowBalanceClients.map(({ client, balance }) => (
-              <Link key={client.id} to={`/klijenti/${client.id}`} className="badge badge-amber">
-                {client.name}: {balance.remaining <= 0 ? "iskorišteno" : `${balance.remaining} dolazaka`}
-              </Link>
-            ))}
+          <h3>⚠️ Zahtijeva pažnju</h3>
+          <div style={{ fontSize: "0.9rem", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+            {attentionNeeded.unmarked > 0 && (
+              <div>
+                <strong>{attentionNeeded.unmarked}</strong> {attentionNeeded.unmarked === 1 ? "termin" : "termina"} u zadnja 2 tjedna još nije označeno (odrađeno/otkazano).
+              </div>
+            )}
+            {attentionNeeded.packageEnding.length > 0 && (
+              <div>
+                Paket pri kraju:{" "}
+                {attentionNeeded.packageEnding.map(({ client, remaining }, i) => (
+                  <span key={client.id}>
+                    <Link to={`/klijenti/${client.id}`} className="badge badge-amber">
+                      {client.name}: {remaining <= 0 ? "iskorišteno" : `još ${remaining}`}
+                    </Link>
+                    {i < attentionNeeded.packageEnding.length - 1 ? " " : ""}
+                  </span>
+                ))}
+              </div>
+            )}
+            {attentionNeeded.debts.length > 0 && (
+              <div>
+                Nepodmirene uplate:{" "}
+                {attentionNeeded.debts.map(({ client, owed }, i) => (
+                  <span key={client.id}>
+                    <Link to={`/klijenti/${client.id}`} className="badge badge-red">
+                      {client.name}: {owed.toFixed(2)} €
+                    </Link>
+                    {i < attentionNeeded.debts.length - 1 ? " " : ""}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
 
       {clients.length === 0 ? (
         <div className="card empty-state">
-          Nema klijenata. <Link to="/klijenti">Dodaj prvog klijenta</Link> pa mu postavi tjedni raspored.
+          Nema klijenata. <Link to="/klijenti">Dodaj prvog klijenta</Link> pa mu postavi tjedni raspored i paket.
         </div>
       ) : (
         <div className="week-grid">
@@ -240,6 +311,7 @@ function statusBadgeClass(status: SessionStatus): string {
     case "attended":
       return "badge-green";
     case "cancelled_ontime":
+    case "cancelled_by_trainer":
       return "badge-gray";
     case "cancelled_late":
       return "badge-amber";

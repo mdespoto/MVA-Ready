@@ -1,5 +1,15 @@
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6; // 0 = ponedjeljak ... 6 = nedjelja
 
+export type GoalType = "mrsavljenje" | "masa" | "snaga" | "kondicija" | "drugo";
+
+export const GOAL_LABELS: Record<GoalType, string> = {
+  mrsavljenje: "Mršavljenje",
+  masa: "Povećanje mase",
+  snaga: "Snaga",
+  kondicija: "Kondicija",
+  drugo: "Individualni cilj",
+};
+
 export interface Client {
   id?: number;
   name: string;
@@ -8,6 +18,10 @@ export interface Client {
   note?: string;
   active: boolean;
   createdAt: string; // ISO date
+  goalType?: GoalType;
+  goalNote?: string; // detalji cilja, ili opis kad je goalType "drugo"
+  startWeightKg?: number;
+  targetWeightKg?: number;
 }
 
 export interface ScheduleSlot {
@@ -18,15 +32,37 @@ export interface ScheduleSlot {
   active: boolean;
 }
 
+// Jedan paket treninga = jedan ciklus. Klijentov "aktivni" ciklus je
+// najnoviji po datumu početka; stari ciklusi ostaju u povijesti.
+export interface Cycle {
+  id?: number;
+  clientId: number;
+  startDate: string; // ISO date
+  sessionsTotal: number; // npr. 8 ili 12
+  price: number;
+  note?: string;
+}
+
+export interface Payment {
+  id?: number;
+  cycleId: number;
+  clientId: number;
+  date: string; // ISO date
+  amount: number;
+  note?: string;
+}
+
 export type SessionStatus =
-  | "attended" // odrađano
-  | "cancelled_ontime" // otkazano na vrijeme - ne ide na paket
-  | "cancelled_late" // otkazano kasno - ide na paket
-  | "no_show"; // nije se pojavio/la - ide na paket
+  | "attended" // odrađano - uvijek troši trening
+  | "cancelled_ontime" // otkazano na vrijeme - nikad ne troši trening
+  | "cancelled_by_trainer" // otkazao trener - nikad ne troši trening
+  | "cancelled_late" // otkazano kasno - prema dogovoru/postavci
+  | "no_show"; // nije se pojavio/la - prema dogovoru/postavci
 
 export interface SessionRecord {
   id?: number;
   clientId: number;
+  cycleId?: number; // ciklus na čiji se paket trening knjiži
   date: string; // ISO date (yyyy-MM-dd)
   time: string; // "HH:mm"
   status: SessionStatus;
@@ -35,12 +71,15 @@ export interface SessionRecord {
   slotId?: number;
 }
 
-export interface Payment {
+export interface SessionExercise {
   id?: number;
+  sessionId: number;
   clientId: number;
-  date: string; // ISO date
-  amount: number;
-  sessionsIncluded: number;
+  exerciseName: string;
+  sets?: number;
+  reps?: number;
+  loadKg?: number;
+  durationMin?: number;
   note?: string;
 }
 
@@ -58,17 +97,32 @@ export interface Measurement {
   note?: string;
 }
 
-export interface NutritionNote {
+export interface Photo {
   id?: number;
   clientId: number;
   date: string; // ISO date
-  title: string;
-  content: string;
+  blob: Blob;
+  note?: string;
 }
+
+export interface AppSettings {
+  id?: number; // uvijek 1 (singleton)
+  lateCancelConsumesSession: boolean;
+  noShowConsumesSession: boolean;
+  packageEndingThreshold: number; // upozorenje kad preostane ovoliko ili manje treninga
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  id: 1,
+  lateCancelConsumesSession: true,
+  noShowConsumesSession: true,
+  packageEndingThreshold: 2,
+};
 
 export const STATUS_LABELS: Record<SessionStatus, string> = {
   attended: "Odrađano",
   cancelled_ontime: "Otkazano na vrijeme",
+  cancelled_by_trainer: "Otkazao trener",
   cancelled_late: "Otkazano kasno",
   no_show: "Nije se pojavio/la",
 };

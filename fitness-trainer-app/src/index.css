@@ -299,6 +299,60 @@ label {
 .flex-between { display: flex; justify-content: space-between; align-items: center; }
 .gap-2 { gap: 0.5rem; }
 .mb-0 { margin-bottom: 0; }
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--text);
+  text-transform: none;
+  letter-spacing: normal;
+  margin-bottom: 0.6rem;
+}
+.checkbox-row input[type="checkbox"] {
+  width: auto;
+}
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.75rem;
+}
+.photo-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.photo-card img {
+  width: 100%;
+  height: 160px;
+  object-fit: cover;
+  display: block;
+}
+.photo-card .photo-meta {
+  padding: 0.4rem 0.5rem;
+  font-size: 0.78rem;
+}
+.photo-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 1rem;
+}
+.photo-compare figure {
+  margin: 0;
+  text-align: center;
+}
+.photo-compare img {
+  width: 100%;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+}
+.photo-compare figcaption {
+  font-size: 0.8rem;
+  margin-top: 0.35rem;
+  color: var(--text-muted);
+}
 .empty-state {
   color: var(--text-muted);
   font-size: 0.9rem;
