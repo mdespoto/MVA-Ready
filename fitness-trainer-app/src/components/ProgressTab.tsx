@@ -1,60 +1,98 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { db } from "../db";
 import type { Measurement, Photo } from "../types";
+import { MEASUREMENT_FIELDS } from "../types";
 import { isoDate } from "../utils/week";
+import TrendChart from "./TrendChart";
 
 export default function ProgressTab({ clientId }: { clientId: number }) {
-  return (
-    <div>
-      <MeasurementsCard clientId={clientId} />
-      <PhotosCard clientId={clientId} />
-    </div>
-  );
-}
-
-const MEASUREMENT_FIELDS: { key: keyof Measurement; label: string; unit: string }[] = [
-  { key: "weightKg", label: "Težina", unit: "kg" },
-  { key: "waistCm", label: "Struk", unit: "cm" },
-  { key: "chestCm", label: "Grudi", unit: "cm" },
-  { key: "hipsCm", label: "Bokovi", unit: "cm" },
-  { key: "armCm", label: "Nadlaktica", unit: "cm" },
-  { key: "thighCm", label: "Bedro", unit: "cm" },
-  { key: "bodyFatPct", label: "% masti", unit: "%" },
-];
-
-function MeasurementsCard({ clientId }: { clientId: number }) {
   const [measurements, setMeasurements] = useState<Measurement[]>([]);
-  const [showForm, setShowForm] = useState(false);
-  const [date, setDate] = useState(isoDate(new Date()));
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [note, setNote] = useState("");
+  const [targets, setTargets] = useState<Partial<Record<string, number>>>({});
 
   async function load() {
-    const m = await db.measurements.where("clientId").equals(clientId).toArray();
-    m.sort((a, b) => b.date.localeCompare(a.date));
+    const [m, client] = await Promise.all([db.measurements.where("clientId").equals(clientId).toArray(), db.clients.get(clientId)]);
+    m.sort((a, b) => a.date.localeCompare(b.date));
     setMeasurements(m);
+    const t: Partial<Record<string, number>> = {};
+    if (client) MEASUREMENT_FIELDS.forEach((f) => { t[f.key as string] = client[f.targetKey] as number | undefined; });
+    setTargets(t);
   }
 
   useEffect(() => {
     load();
   }, [clientId]);
 
+  return (
+    <div>
+      <TrendCard measurements={measurements} targets={targets} />
+      <MeasurementsCard clientId={clientId} measurements={measurements} onChange={load} />
+      <PhotosCard clientId={clientId} />
+    </div>
+  );
+}
+
+function TrendCard({ measurements, targets }: { measurements: Measurement[]; targets: Partial<Record<string, number>> }) {
+  const [metric, setMetric] = useState<string>("weightKg");
+
+  const field = MEASUREMENT_FIELDS.find((f) => f.key === metric)!;
+  const points = measurements.filter((m) => m[field.key] != null).map((m) => ({ x: new Date(m.date + "T00:00:00").getTime(), y: m[field.key] as number }));
+  const target = targets[metric];
+
+  return (
+    <div className="card">
+      <div className="chart-head">
+        <h3>Analiza napretka</h3>
+        <select value={metric} onChange={(e) => setMetric(e.target.value)} style={{ maxWidth: 200 }}>
+          {MEASUREMENT_FIELDS.map((f) => (
+            <option key={f.key} value={f.key}>{f.label}</option>
+          ))}
+        </select>
+      </div>
+      {points.length < 2 ? (
+        <div className="empty-state">Potrebna su barem dva mjerenja za {field.label.toLowerCase()} da bi se prikazao trend.</div>
+      ) : (
+        <TrendChart
+          series={[{ label: field.label, color: "var(--primary)", points }]}
+          unit={field.unit}
+          targetValue={target}
+          formatX={(x) => formatDate(isoDate(new Date(x)))}
+        />
+      )}
+    </div>
+  );
+}
+
+function MeasurementsCard({
+  clientId,
+  measurements,
+  onChange,
+}: {
+  clientId: number;
+  measurements: Measurement[];
+  onChange: () => void;
+}) {
+  const [showForm, setShowForm] = useState(false);
+  const [date, setDate] = useState(isoDate(new Date()));
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [note, setNote] = useState("");
+  const sorted = [...measurements].sort((a, b) => b.date.localeCompare(a.date));
+
   async function addMeasurement() {
     const entry: Measurement = { clientId, date, note };
     for (const f of MEASUREMENT_FIELDS) {
       const raw = values[f.key as string];
-      if (raw) (entry as any)[f.key] = Number(raw);
+      if (raw) (entry as unknown as Record<string, unknown>)[f.key] = Number(raw);
     }
     await db.measurements.add(entry);
     setValues({});
     setNote("");
     setShowForm(false);
-    load();
+    onChange();
   }
 
   async function remove(m: Measurement) {
     await db.measurements.delete(m.id!);
-    load();
+    onChange();
   }
 
   return (
@@ -100,7 +138,7 @@ function MeasurementsCard({ clientId }: { clientId: number }) {
         </div>
       )}
 
-      {measurements.length === 0 ? (
+      {sorted.length === 0 ? (
         <div className="empty-state">Još nema unesenih mjerenja.</div>
       ) : (
         <div style={{ overflowX: "auto" }}>
@@ -116,11 +154,11 @@ function MeasurementsCard({ clientId }: { clientId: number }) {
               </tr>
             </thead>
             <tbody>
-              {measurements.map((m) => (
+              {sorted.map((m) => (
                 <tr key={m.id}>
                   <td>{formatDate(m.date)}</td>
                   {MEASUREMENT_FIELDS.map((f) => (
-                    <td key={f.key as string}>{(m as any)[f.key] ?? "—"}</td>
+                    <td key={f.key as string}>{(m[f.key] as number | undefined) ?? "—"}</td>
                   ))}
                   <td className="text-muted">{m.note || "—"}</td>
                   <td>
@@ -185,7 +223,10 @@ function PhotosCard({ clientId }: { clientId: number }) {
     setCompareIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
   }
 
-  const compared = photos.filter((p) => compareIds.includes(p.id as number)).sort((a, b) => a.date.localeCompare(b.date));
+  const compared = useMemo(
+    () => photos.filter((p) => compareIds.includes(p.id as number)).sort((a, b) => a.date.localeCompare(b.date)),
+    [photos, compareIds]
+  );
 
   return (
     <div className="card">

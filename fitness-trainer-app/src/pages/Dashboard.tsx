@@ -162,6 +162,21 @@ export default function Dashboard() {
     return { unmarked, packageEnding, debts };
   }, [settings, slots, sessions, clients, cycles, payments]);
 
+  const kpis = useMemo(() => {
+    const activeClients = clients.filter((c) => c.active).length;
+    const todayIso = isoDate(new Date());
+    const sessionsToday = sessions.filter((s) => s.date === todayIso).length;
+    const monthPrefix = todayIso.slice(0, 7);
+    const revenueThisMonth = payments.filter((p) => p.date.slice(0, 7) === monthPrefix).reduce((sum, p) => sum + p.amount, 0);
+    const totalDebt = clients.reduce((sum, c) => {
+      const cycle = getActiveCycle(c.id as number, cycles);
+      if (!cycle) return sum;
+      const { owed } = getCyclePaymentStatus(cycle, payments);
+      return sum + Math.max(0, owed);
+    }, 0);
+    return { activeClients, sessionsToday, revenueThisMonth, totalDebt };
+  }, [clients, sessions, payments, cycles]);
+
   return (
     <div>
       <div className="flex-between" style={{ marginBottom: "1.25rem" }}>
@@ -173,8 +188,27 @@ export default function Dashboard() {
         </div>
       </div>
 
+      <div className="kpi-row">
+        <div className="kpi-card">
+          <div className="kpi-label">Aktivni klijenti</div>
+          <div className="kpi-value">{kpis.activeClients}</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Treninzi danas</div>
+          <div className="kpi-value">{kpis.sessionsToday}</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Prihod ovaj mjesec</div>
+          <div className="kpi-value">{kpis.revenueThisMonth.toFixed(0)} €</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Ukupni dug</div>
+          <div className={"kpi-value" + (kpis.totalDebt > 0 ? " warn" : "")}>{kpis.totalDebt.toFixed(0)} €</div>
+        </div>
+      </div>
+
       {(attentionNeeded.unmarked > 0 || attentionNeeded.packageEnding.length > 0 || attentionNeeded.debts.length > 0) && (
-        <div className="card" style={{ borderColor: "#fde68a", background: "#fffbeb" }}>
+        <div className="banner">
           <h3>⚠️ Zahtijeva pažnju</h3>
           <div style={{ fontSize: "0.9rem", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
             {attentionNeeded.unmarked > 0 && (

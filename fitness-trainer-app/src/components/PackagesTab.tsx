@@ -3,6 +3,7 @@ import { db } from "../db";
 import type { Cycle, Payment, SessionRecord } from "../types";
 import { getCyclePaymentStatus, getCycleUsage } from "../utils/cycle";
 import { isoDate } from "../utils/week";
+import TrendChart from "./TrendChart";
 
 export default function PackagesTab({
   clientId,
@@ -41,7 +42,9 @@ export default function PackagesTab({
   }
 
   return (
-    <div className="card">
+    <div>
+      <FinanceTrendCard cycles={cycles} payments={payments} />
+      <div className="card">
       <div className="flex-between">
         <h3>Paketi (ciklusi)</h3>
         <button className="btn btn-primary btn-sm" onClick={() => setShowNewCycle((s) => !s)}>
@@ -97,6 +100,7 @@ export default function PackagesTab({
           );
         })
       )}
+      </div>
     </div>
   );
 }
@@ -155,6 +159,52 @@ function InlinePaymentForm({ onSubmit, onCancel }: { onSubmit: (amount: number, 
       <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ width: 160 }} />
       <button className="btn btn-sm btn-primary" disabled={!amount} onClick={() => onSubmit(Number(amount), date)}>Spremi</button>
       <button className="btn btn-sm" onClick={onCancel}>Odustani</button>
+    </div>
+  );
+}
+
+function FinanceTrendCard({ cycles, payments }: { cycles: Cycle[]; payments: Payment[] }) {
+  if (cycles.length + payments.length < 2) return null;
+
+  const dates = Array.from(new Set([...cycles.map((c) => c.startDate), ...payments.map((p) => p.date)])).sort();
+  const sortedCycles = [...cycles].sort((a, b) => a.startDate.localeCompare(b.startDate));
+  const sortedPayments = [...payments].sort((a, b) => a.date.localeCompare(b.date));
+
+  const billedPoints: { x: number; y: number }[] = [];
+  const paidPoints: { x: number; y: number }[] = [];
+  let billed = 0;
+  let paid = 0;
+  let ci = 0;
+  let pi = 0;
+  for (const date of dates) {
+    while (ci < sortedCycles.length && sortedCycles[ci].startDate <= date) {
+      billed += sortedCycles[ci].price;
+      ci++;
+    }
+    while (pi < sortedPayments.length && sortedPayments[pi].date <= date) {
+      paid += sortedPayments[pi].amount;
+      pi++;
+    }
+    const x = new Date(date + "T00:00:00").getTime();
+    billedPoints.push({ x, y: Math.round(billed * 100) / 100 });
+    paidPoints.push({ x, y: Math.round(paid * 100) / 100 });
+  }
+
+  return (
+    <div className="card">
+      <h3>Financije kroz vrijeme</h3>
+      <p className="text-muted" style={{ marginTop: 0, fontSize: "0.85rem" }}>
+        Kumulativno naplaćeno (cijena paketa) naspram stvarno uplaćenog, od prvog ciklusa do danas.
+      </p>
+      <TrendChart
+        series={[
+          { label: "Naplaćeno", color: "var(--text-faint)", points: billedPoints, area: true },
+          { label: "Uplaćeno", color: "var(--primary)", points: paidPoints },
+        ]}
+        unit="€"
+        formatX={(x) => formatDate(isoDate(new Date(x)))}
+        formatY={(y) => y.toFixed(0)}
+      />
     </div>
   );
 }

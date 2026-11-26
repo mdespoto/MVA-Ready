@@ -20,8 +20,15 @@ export interface Client {
   createdAt: string; // ISO date
   goalType?: GoalType;
   goalNote?: string; // detalji cilja, ili opis kad je goalType "drugo"
+  targetDate?: string; // ISO date, opcionalni rok za cilj
   startWeightKg?: number;
   targetWeightKg?: number;
+  targetWaistCm?: number;
+  targetChestCm?: number;
+  targetHipsCm?: number;
+  targetArmCm?: number;
+  targetThighCm?: number;
+  targetBodyFatPct?: number;
 }
 
 export interface ScheduleSlot {
@@ -136,6 +143,16 @@ export const WEEKDAY_LABELS: Record<Weekday, string> = {
   5: "Subota",
   6: "Nedjelja",
 };
+
+export const MEASUREMENT_FIELDS: { key: keyof Measurement; targetKey: keyof Client; label: string; unit: string }[] = [
+  { key: "weightKg", targetKey: "targetWeightKg", label: "Težina", unit: "kg" },
+  { key: "waistCm", targetKey: "targetWaistCm", label: "Struk", unit: "cm" },
+  { key: "chestCm", targetKey: "targetChestCm", label: "Grudi", unit: "cm" },
+  { key: "hipsCm", targetKey: "targetHipsCm", label: "Bokovi", unit: "cm" },
+  { key: "armCm", targetKey: "targetArmCm", label: "Nadlaktica", unit: "cm" },
+  { key: "thighCm", targetKey: "targetThighCm", label: "Bedro", unit: "cm" },
+  { key: "bodyFatPct", targetKey: "targetBodyFatPct", label: "% masti", unit: "%" },
+];
 
 export const WEEKDAY_SHORT: Record<Weekday, string> = {
   0: "Pon",

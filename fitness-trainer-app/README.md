@@ -8,21 +8,28 @@ uplate i napredak. Zamjenjuje bilježnicu i Excel — sve je dostupno na klik.
 Osnova je kartica klijenta iz koje trener vidi što je dogovoreno, što je odrađeno,
 koliko treninga preostaje i kako klijent napreduje.
 
-- **Danas** (naslovna stranica) — tjedni pregled termina i sekcija "Zahtijeva pažnju":
+- **Danas** (naslovna stranica) — red KPI kartica (aktivni klijenti, treninzi danas,
+  prihod ovaj mjesec, ukupni dug), tjedni pregled termina i sekcija "Zahtijeva pažnju":
   termini koje treba označiti, klijenti kojima ističe paket i nepodmirene uplate.
-- **Klijenti** — profil svakog klijenta: cilj treniranja (mršavljenje, masa, snaga,
-  kondicija ili individualni cilj), početna/ciljana težina, i pet kartica:
-  - **Profil** — sažetak trenutnog stanja (aktivni paket, preostalo, dug, sljedeći termin).
+- **Klijenti** — profil svakog klijenta: cilj treniranja (vrsta, opis, ciljani datum i
+  ciljane mjere po svakom parametru), i pet kartica:
+  - **Profil** — sve relevantne mjere (težina, struk, grudi, bokovi, nadlaktica, bedro,
+    % masti) s usporedbom početno/trenutno/cilj i oznakom napreduje li klijent prema
+    cilju; stanje aktivnog paketa; pregled dolazaka (omjer odrađeno/otkazano/izostanaka).
   - **Raspored** — tjedni termini koji se ponavljaju svaki tjedan.
   - **Treninzi** — evidencija odrađenih/otkazanih treninga; uz svaki odrađeni trening
-    mogu se upisati izvedene vježbe (serije, ponavljanja, opterećenje, trajanje), a
-    "Napredak po vježbi" prikazuje povijest konkretne vježbe kroz vrijeme.
-  - **Paketi i uplate** — klijentu se otvara ciklus (npr. 8 ili 12 treninga) s cijenom;
-    svaki ciklus prati vlastitu potrošnju treninga i uplate (dopušteno djelomično
-    plaćanje). Otvaranjem novog ciklusa prethodni ostaje u povijesti.
-  - **Mjere i fotografije** — mjere (težina, opsezi, % masti) s datumom, pri čemu
-    novi unos ne briše stari nego nadopunjuje povijest; fotografije s mogućnošću
-    odabira više datuma za usporedni prikaz jedne pored druge.
+    mogu se upisati i urediti izvedene vježbe (serije, ponavljanja, opterećenje,
+    trajanje), a "Napredak po vježbi" prikazuje i omogućuje uređivanje povijesti
+    konkretne vježbe kroz vrijeme.
+  - **Paketi i uplate** — graf "Financije kroz vrijeme" (kumulativno naplaćeno naspram
+    uplaćenog, od prvog ciklusa do danas) te sami ciklusi: klijentu se otvara ciklus
+    (npr. 8 ili 12 treninga) s cijenom; svaki ciklus prati vlastitu potrošnju treninga
+    i uplate (dopušteno djelomično plaćanje). Otvaranjem novog ciklusa prethodni ostaje
+    u povijesti.
+  - **Mjere i fotografije** — graf "Analiza napretka" (odabir mjere, isprekidana linija
+    cilja, hover s točnom vrijednošću) iznad tablice mjera; nova mjerenja ne brišu
+    stara nego nadopunjuju povijest; fotografije s mogućnošću odabira više datuma za
+    usporedni prikaz jedne pored druge.
 - **Financije** — pregled uplata i dugovanja svih klijenata, filtriranje po razdoblju.
 - **Postavke** — pravilo otkazivanja (troši li kasno otkazivanje/nedolazak trening iz
   paketa) i prag za podsjetnik o isteku paketa.

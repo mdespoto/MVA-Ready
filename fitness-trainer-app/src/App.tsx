@@ -4,24 +4,32 @@ import Clients from "./pages/Clients";
 import ClientDetail from "./pages/ClientDetail";
 import Finance from "./pages/Finance";
 import Settings from "./pages/Settings";
+import { BrandMark, CalendarIcon, UsersIcon, CoinIcon, GearIcon } from "./icons";
 
 function App() {
   return (
     <div className="app-shell">
       <nav className="sidebar">
-        <div className="brand">🏋️ Moj Trener</div>
+        <div className="brand">
+          <BrandMark />
+          <div>
+            Moj Trener
+            <div className="brand-sub">Evidencija klijenata</div>
+          </div>
+        </div>
         <NavLink to="/" end className={({ isActive }) => "nav-link" + (isActive ? " active" : "")}>
-          Danas
+          <CalendarIcon /> Danas
         </NavLink>
         <NavLink to="/klijenti" className={({ isActive }) => "nav-link" + (isActive ? " active" : "")}>
-          Klijenti
+          <UsersIcon /> Klijenti
         </NavLink>
         <NavLink to="/financije" className={({ isActive }) => "nav-link" + (isActive ? " active" : "")}>
-          Financije
+          <CoinIcon /> Financije
         </NavLink>
         <NavLink to="/postavke" className={({ isActive }) => "nav-link" + (isActive ? " active" : "")}>
-          Postavke
+          <GearIcon /> Postavke
         </NavLink>
+        <div className="sidebar-foot">Podaci se čuvaju lokalno u ovom pregledniku.</div>
       </nav>
       <main className="main">
         <Routes>
