@@ -1,0 +1,15 @@
+code,role_code,onet_task_id,title,description,signals,complexity_weight,standard_minutes,volume_unit,layer
+INVOICE_POSTING,OPS_BOOKKEEPER,,Knjiženje ulaznih računa,"Zaprimanje, kontrola i knjiženje ulaznih računa dobavljača za klijenta.","[""račun"",""invoice"",""ulazni"",""URA"",""R1""]",1.5,4,invoice,OPERATIVE
+OUTGOING_INVOICES,OPS_BOOKKEEPER,,Izdavanje izlaznih računa,"Izrada i slanje izlaznih računa u ime klijenta, evidencija u IRA.","[""IRA"",""izlazni račun"",""fakturiranje""]",1.5,5,invoice,OPERATIVE
+BANK_STATEMENT,OPS_BOOKKEEPER,,Knjiženje izvoda,"Uvoz i zatvaranje stavki bankovnog izvoda, usklađivanje s otvorenim stavkama.","[""izvod"",""MT940"",""XML izvod"",""banka""]",2.0,3,statement_line,OPERATIVE
+VAT_RETURN_SUBMIT,OPS_BOOKKEEPER,,Predaja PDV obrasca,"Priprema i predaja PDV prijave (PDV, PDV-S, ZP) na ePoreznu za klijenta.","[""PDV"",""PDV-S"",""ZP"",""ePorezna"","".xml""]",3.0,45,return,OPERATIVE
+CLIENT_QUERY_REPLY,OPS_BOOKKEEPER,,Odgovor na upit klijenta,"Odgovor klijentu na pitanje o knjiženju, rokovima, porezima ili dokumentaciji.","[""upit"",""pitanje"",""Re:""]",1.2,10,reply,OPERATIVE
+DOCS_REQUEST,OPS_BOOKKEEPER,,Traženje dokumentacije,"Traženje nedostajućih računa, izvoda ili podataka od klijenta.","[""nedostaje"",""molimo dostavite"",""podsjetnik""]",1.0,5,request,OPERATIVE
+PAYROLL_RUN,PAYROLL_SPECIALIST,,Obračun plaća,"Mjesečni obračun plaća, JOPPD obrazac i platne liste za zaposlenike klijenta.","[""plaća"",""JOPPD"",""platna lista""]",3.5,12,employee,OPERATIVE
+EMPLOYEE_ONBOARD,PAYROLL_SPECIALIST,,Prijava/odjava radnika,"Prijava ili odjava radnika na HZMO/HZZO, ugovor o radu, evidencije.","[""prijava"",""odjava"",""HZMO"",""HZZO"",""M-1P""]",2.0,25,employee,OPERATIVE
+ANNUAL_STATEMENTS,SENIOR_ACCOUNTANT,,Godišnji financijski izvještaji,"Izrada GFI, bilance, RDG i predaja na FINA/RGFI.","[""GFI"",""bilanca"",""RDG"",""FINA""]",5.0,480,report,STRATEGIC
+TAX_ADVISORY,SENIOR_ACCOUNTANT,,Porezno savjetovanje,"Savjetovanje klijenta o poreznoj optimizaciji, rizicima, poslovnim odlukama.","[""savjet"",""optimizacija"",""porezni rizik"",""sastanak""]",4.5,60,session,STRATEGIC
+MONTH_CLOSE_REVIEW,SENIOR_ACCOUNTANT,,Kontrola mjesečnog zatvaranja,"Pregled i kontrola knjiženja za mjesec, ispravci, odobrenje zatvaranja.","[""zatvaranje"",""kontrola"",""review""]",3.5,90,month,STRATEGIC
+INTERNAL_MEETING,OFFICE_ADMIN,,Interni sastanak,"Interni koordinacijski sastanak bez klijenta.","[""sastanak"",""interno"",""tjedni""]",1.0,30,meeting,ADMIN
+OFFICE_PROCUREMENT,OFFICE_ADMIN,,Nabava za ured,"Narudžba uredskog materijala, opreme, licenci, komunikacija s dobavljačima ureda.","[""narudžba"",""ponuda"",""licenca""]",1.0,15,order,ADMIN
+INTERNAL_IT_SUPPORT,OFFICE_ADMIN,,Interna IT podrška,"Rješavanje internih IT problema, pristupa, lozinki.","[""lozinka"",""pristup"",""printer"",""IT""]",1.2,20,ticket,ADMIN
